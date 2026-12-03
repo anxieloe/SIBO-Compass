@@ -2,7 +2,7 @@ import { ResourceLinks } from "@/components/resource-links";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Card, Shell } from "@/components/flow-ui";
-import { ensurePriceArm, track, useFlow } from "@/lib/flow";
+import { getSessionPrice, track, useFlow } from "@/lib/flow";
 import { hasWarningSign } from "@/lib/questions";
 
 export const Route = createFileRoute("/next")({
@@ -36,9 +36,9 @@ function Next() {
       navigate({ to: "/alert", replace: true });
       return;
     }
-    setArm(ensurePriceArm());
+    setArm(getSessionPrice().priceArm);
     track("next_view");
-    track("pricing_view");
+    track("price_view");
   }, [alarm, navigate]);
   if (alarm || !arm) return null;
 
@@ -84,7 +84,6 @@ function Next() {
         to="/early-access"
         className="btn-primary mt-auto"
         onClick={() => {
-          track("early_access_click");
           track("reserve_click");
         }}
       >

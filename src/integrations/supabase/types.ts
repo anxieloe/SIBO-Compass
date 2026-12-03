@@ -16,25 +16,37 @@ export type Database = {
     Tables: {
       early_access: {
         Row: {
+          call_opt_in: boolean
           consent: boolean
           created_at: string
           email: string
+          fair_price_usd: number | null
           id: string
+          price_arm: string | null
+          price_shown_usd: number | null
           session_id: string | null
         }
         ComputedFields: never
         Insert: {
+          call_opt_in?: boolean
           consent: boolean
           created_at?: string
           email: string
+          fair_price_usd?: number | null
           id?: string
+          price_arm?: string | null
+          price_shown_usd?: number | null
           session_id?: string | null
         }
         Update: {
+          call_opt_in?: boolean
           consent?: boolean
           created_at?: string
           email?: string
+          fair_price_usd?: number | null
           id?: string
+          price_arm?: string | null
+          price_shown_usd?: number | null
           session_id?: string | null
         }
         Relationships: []
@@ -45,8 +57,11 @@ export type Database = {
           created_at: string
           event_name: string
           id: string
+          is_test: boolean
           price_arm: string | null
+          price_shown_usd: number | null
           session_id: string | null
+          value_usd: number | null
         }
         ComputedFields: never
         Insert: {
@@ -54,16 +69,22 @@ export type Database = {
           created_at?: string
           event_name: string
           id?: string
+          is_test?: boolean
           price_arm?: string | null
+          price_shown_usd?: number | null
           session_id?: string | null
+          value_usd?: number | null
         }
         Update: {
           channel?: string | null
           created_at?: string
           event_name?: string
           id?: string
+          is_test?: boolean
           price_arm?: string | null
+          price_shown_usd?: number | null
           session_id?: string | null
+          value_usd?: number | null
         }
         Relationships: []
       }
@@ -166,8 +187,10 @@ export type Database = {
           duration: string | null
           frequency: string | null
           id: string
+          is_test: boolean
           meal_pattern: string | null
           price_arm: string | null
+          price_shown_usd: number | null
           reached_step: string | null
           suspected_foods: string | null
           symptoms: string[]
@@ -182,8 +205,10 @@ export type Database = {
           duration?: string | null
           frequency?: string | null
           id: string
+          is_test?: boolean
           meal_pattern?: string | null
           price_arm?: string | null
+          price_shown_usd?: number | null
           reached_step?: string | null
           suspected_foods?: string | null
           symptoms?: string[]
@@ -197,8 +222,10 @@ export type Database = {
           duration?: string | null
           frequency?: string | null
           id?: string
+          is_test?: boolean
           meal_pattern?: string | null
           price_arm?: string | null
+          price_shown_usd?: number | null
           reached_step?: string | null
           suspected_foods?: string | null
           symptoms?: string[]
@@ -252,8 +279,25 @@ export type Database = {
         }
         Returns: undefined
       }
+      set_reservation_feedback: {
+        Args: {
+          p_call_opt_in: boolean
+          p_fair_price_usd: number
+          p_session_id: string
+        }
+        Returns: undefined
+      }
       set_session_meta: {
         Args: { p_channel: string; p_id: string; p_price_arm: string }
+        Returns: undefined
+      }
+      start_session: {
+        Args: {
+          p_channel: string
+          p_id: string
+          p_is_test: boolean
+          p_price_arm: string
+        }
         Returns: undefined
       }
     }

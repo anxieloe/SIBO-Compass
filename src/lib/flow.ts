@@ -47,26 +47,53 @@ export function setAnswers(patch: Partial<Answers>) {
   save();
 }
 
+const SKEY = "sibo-compass-session";
+type Sess = { sessionId: string; priceArm: "A" | "B"; priceShownUsd: 199 | 99 };
+function readSess(): Sess | null {
+  if (typeof window === "undefined") return null;
+  try { return JSON.parse(sessionStorage.getItem(SKEY) || "null") as Sess | null; } catch { return null; }
+}
+
+/** Picks A/B 50/50 once per session. A = $199, B = $99. */
+export function pickArm(rand: () => number = () => crypto.getRandomValues(new Uint32Array(1))[0]! / 2 ** 32): "A" | "B" {
+  return rand() < 0.5 ? "A" : "B";
+}
+export function priceFor(arm: "A" | "B"): 199 | 99 {
+  return arm === "A" ? 199 : 99;
+}
+
+/** Creates the session row on Start, with its price picked once. */
 export function startSession() {
-  state = { sessionId: crypto.randomUUID(), answers: emptyAnswers };
+  const arm = pickArm();
+  const sess: Sess = { sessionId: crypto.randomUUID(), priceArm: arm, priceShownUsd: priceFor(arm) };
+  try { sessionStorage.setItem(SKEY, JSON.stringify(sess)); } catch {}
+  state = { sessionId: sess.sessionId, answers: emptyAnswers };
   save();
-  syncMeta();
-  return state.sessionId!;
+  supabase
+    .rpc("start_session", { p_id: sess.sessionId, p_price_arm: arm, p_channel: getChannel(), p_is_test: isTestBrowser() } as never)
+    .then(({ error }) => error && console.warn("session start failed", error.message));
+  return sess.sessionId;
+}
+
+/** The session's saved price; starts a session only if none exists yet. Never re-picks. */
+export function getSessionPrice(): Sess {
+  return readSess() ?? (startSession(), readSess()!);
 }
 
 export function resetFlow() {
   state = { sessionId: null, answers: emptyAnswers };
+  try { sessionStorage.removeItem(SKEY); } catch {}
   save();
 }
 
 export function getSessionId() {
-  load();
-  return state.sessionId;
+  return readSess()?.sessionId ?? null;
 }
 
-/* ---- Price experiment meta (kept across restarts so a person always sees the same arm) ---- */
+/* ---- Channel and test flag (per browser) ---- */
 const META_KEY = "sibo-compass-meta";
-type Meta = { priceArm?: "A" | "B"; channel?: string };
+const TEST_KEY = "sibo-compass-test";
+type Meta = { channel?: string };
 function readMeta(): Meta {
   if (typeof window === "undefined") return {};
   try { return JSON.parse(localStorage.getItem(META_KEY) || "{}") as Meta; } catch { return {}; }
@@ -74,48 +101,52 @@ function readMeta(): Meta {
 function writeMeta(m: Meta) {
   try { localStorage.setItem(META_KEY, JSON.stringify(m)); } catch {}
 }
-function syncMeta() {
-  const sid = getSessionId();
-  if (!sid) return;
-  const m = readMeta();
-  supabase
-    .rpc("set_session_meta", { p_id: sid, p_price_arm: m.priceArm ?? null, p_channel: m.channel ?? "direct" } as never)
-    .then(({ error }) => error && console.warn("meta save failed", error.message));
-}
-/** Reads ?src= on the first page load only; later loads keep the first channel. */
+/** Reads ?src= on the first page load only, and ?test=1 to mark this browser as a team test browser. */
 export function initChannel(search: string) {
+  const q = new URLSearchParams(search);
+  if (q.get("test") === "1") try { localStorage.setItem(TEST_KEY, "1"); } catch {}
   const m = readMeta();
   if (m.channel) return;
-  const src = new URLSearchParams(search).get("src")?.trim().toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 40);
+  const src = q.get("src")?.trim().toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 40);
   writeMeta({ ...m, channel: src || "direct" });
 }
 export function getChannel() {
   return readMeta().channel ?? "direct";
 }
-/** Assigns A/B 50/50 the first time, then always returns the same arm. */
-export function ensurePriceArm(): "A" | "B" {
-  const m = readMeta();
-  if (m.priceArm) return m.priceArm;
-  const arm = Math.random() < 0.5 ? "A" : "B";
-  writeMeta({ ...m, priceArm: arm });
-  syncMeta();
-  return arm;
+export function isTestBrowser() {
+  try { return localStorage.getItem(TEST_KEY) === "1"; } catch { return false; }
 }
 
-/** Fire-and-forget event logging; never throws. */
-export function track(event: string) {
-  const sid = getSessionId();
-  const m = readMeta();
+/** Logs each event name at most once per session (or once per tab before Start). Never throws. */
+export function track(event: string, valueUsd?: number | null) {
+  const sess = readSess();
+  const key = `sibo-ev:${sess?.sessionId ?? "none"}:${event}`;
+  try { if (sessionStorage.getItem(key)) return; } catch {}
+  if (pending.has(key)) return;
+  pending.add(key);
   supabase
     .from("events")
-    .insert({ event_name: event, session_id: sid, price_arm: m.priceArm ?? null, channel: m.channel ?? "direct" })
-    .then(({ error }) => error && console.warn("track failed", error.message));
+    .insert({
+      event_name: event,
+      session_id: sess?.sessionId ?? null,
+      price_arm: sess?.priceArm ?? null,
+      price_shown_usd: sess?.priceShownUsd ?? null,
+      channel: getChannel(),
+      is_test: isTestBrowser(),
+      value_usd: valueUsd ?? null,
+    })
+    .then(({ error }) => {
+      pending.delete(key);
+      if (error) return console.warn("track failed", error.message);
+      try { sessionStorage.setItem(key, "1"); } catch {}
+    });
 }
+const pending = new Set<string>();
 
 /** Saves current answers. Returns false on failure (caller may show a notice). */
 export async function persistSession(step: string): Promise<boolean> {
   load();
-  const sid = state.sessionId ?? startSession();
+  const sid = getSessionId() ?? startSession();
   const a = state.answers;
   try {
     const { error } = await supabase.rpc("save_session", {

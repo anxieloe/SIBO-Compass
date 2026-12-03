@@ -47,7 +47,6 @@ function EarlyAccess() {
       setFailed(true);
       return;
     }
-    track("early_access_submit");
     track("reserve_submit");
     navigate({ to: "/feedback" });
   }

@@ -4,6 +4,7 @@ import { Card, Shell, SingleList } from "@/components/flow-ui";
 import { supabase } from "@/integrations/supabase/client";
 import { getSessionId, track } from "@/lib/flow";
 import { EMAIL_RE } from "@/lib/questions";
+import { fairPriceUsd } from "@/lib/funnel";
 
 export const Route = createFileRoute("/feedback")({
   head: () => ({
@@ -41,7 +42,10 @@ function Feedback() {
         call_email: call === "Yes" && email.trim() ? email.trim().toLowerCase() : null,
       });
       if (error) console.warn(error.message);
-      if (price) track("fair_price_answered");
+      const sid = getSessionId();
+      const usd = fairPriceUsd(price);
+      if (sid) await supabase.rpc("set_reservation_feedback", { p_session_id: sid, p_fair_price_usd: usd, p_call_opt_in: call === "Yes" } as never);
+      if (price) track("fair_price_submit", usd);
       if (call === "Yes") track("call_opt_in");
     }
     navigate({ to: "/thanks" });

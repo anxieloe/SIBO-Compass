@@ -52,6 +52,7 @@ function Welcome() {
           disabled={!adult}
           onClick={() => {
             startSession();
+            track("age_confirm");
             track("start_click");
             navigate({ to: "/symptoms" });
           }}

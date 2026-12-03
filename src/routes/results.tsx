@@ -6,7 +6,7 @@ import { Card, Notice } from "@/components/flow-ui";
 import { supabase } from "@/integrations/supabase/client";
 import { clickRate } from "@/lib/questions";
 import { getSessionId } from "@/lib/flow";
-import { FUNNEL, OTHER_BEHAVIOR, priceExperiment, cleanEvents, earlyAccessClicks, funnelCounts, uniqueSessions, type Ev } from "@/lib/funnel";
+import { FUNNEL, OTHER_BEHAVIOR, priceExperiment, priceTable, PRICE_EVENTS, cleanEvents, earlyAccessClicks, funnelCounts, uniqueSessions, type Ev } from "@/lib/funnel";
 
 export const Route = createFileRoute("/results")({
   head: () => ({
@@ -98,7 +98,7 @@ function SignIn() {
 }
 
 type EA = { id: string; email: string; created_at: string; session_id: string | null };
-type S = { id: string; created_at: string; alarm_triggered: boolean; reached_step: string | null };
+type S = { id: string; created_at: string; alarm_triggered: boolean; reached_step: string | null; price_shown_usd: number | null; is_test: boolean };
 
 async function fetchAll<T>(table: "events" | "sessions", cols: string): Promise<T[]> {
   const out: T[] = [];
@@ -128,8 +128,8 @@ function Dashboard() {
       setIsAdmin(admin);
       if (!admin) return;
       const [ev, ss, ea, ex] = await Promise.all([
-        fetchAll<Ev>("events", "session_id,event_name,price_arm,channel"),
-        fetchAll<S>("sessions", "id,created_at,alarm_triggered,reached_step"),
+        fetchAll<Ev>("events", "session_id,event_name,price_arm,channel,is_test"),
+        fetchAll<S>("sessions", "id,created_at,alarm_triggered,reached_step,price_shown_usd,is_test"),
         supabase.from("early_access").select("id,email,created_at,session_id").order("created_at", { ascending: false }),
         supabase.from("excluded_sessions").select("session_id"),
       ]);
@@ -170,6 +170,7 @@ function Dashboard() {
   const realEmails = emails.filter((e) => !e.session_id || !excluded.has(e.session_id));
   const thisDevice = getSessionId();
   const price = priceExperiment(ev);
+  const byPrice = priceTable(sessions, events, excluded);
 
   function exportPriceCsv() {
     const head = ["arm", "channel", "viewed_next", "clicked_reserve", "submitted_reservation", "answered_fair_price", "opted_in_call", "reservation_rate"];
@@ -214,7 +215,7 @@ function Dashboard() {
     ["Alert triggered", real.filter((s) => s.alarm_triggered).length],
     ["Viewed next steps", views],
     ["Clicked early access", clicks],
-    ["Submitted email", uniqueSessions(ev, "early_access_submit").size],
+    ["Submitted email", new Set([...uniqueSessions(ev, "early_access_submit"), ...uniqueSessions(ev, "reserve_submit")]).size],
     ["Early-access click rate", clickRate(clicks, views)],
   ];
 
@@ -246,6 +247,32 @@ function Dashboard() {
             <span>{uniqueSessions(ev, "summary_print_click").size}</span>
           </li>
         </ul>
+      </Card>
+
+      <Card>
+        <h2 className="mb-1 text-lg font-semibold">Reservations by price</h2>
+        <p className="mb-3 text-sm text-muted-foreground">
+          Non-test sessions with a saved price, each counted once.{" "}
+          {byPrice.from ? `Sessions from ${new Date(byPrice.from).toLocaleDateString()} to ${new Date(byPrice.to!).toLocaleDateString()}.` : "No sessions yet."}
+        </p>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead><tr className="border-b text-left"><th className="py-2">Price</th><th>Viewed</th><th>Reserved</th><th>Rate</th></tr></thead>
+            <tbody>
+              {byPrice.rows.map((r) => (
+                <tr key={r.price} className="border-b"><td className="py-2">${r.price}</td><td>{r.viewed}</td><td>{r.reserved}</td><td>{r.rate}</td></tr>
+              ))}
+            </tbody>
+          </table>
+          <table className="mt-4 w-full text-sm">
+            <thead><tr className="border-b text-left"><th className="py-2">Step</th>{byPrice.rows.map((r) => <th key={r.price}>${r.price}</th>)}</tr></thead>
+            <tbody>
+              {PRICE_EVENTS.map((n) => (
+                <tr key={n} className="border-b"><td className="py-2">{n}</td>{byPrice.rows.map((r) => <td key={r.price}>{r.counts[n]}</td>)}</tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </Card>
 
       <Card>

@@ -39,3 +39,34 @@ describe("price experiment", () => {
     ]);
   });
 });
+
+import { fairPriceUsd, priceTable } from "./funnel";
+import { pickArm, priceFor } from "./flow";
+describe("price table", () => {
+  const s = (id: string, p: number | null, t = false) => ({ id, price_shown_usd: p, is_test: t, created_at: `2026-01-0${id.length}` });
+  it("rate is reserved over viewed, counts once, skips tests and missing price", () => {
+    const r = priceTable(
+      [s("a", 199), s("b", 199), s("c", 99), s("d", 99, true), s("e", null)],
+      [
+        { session_id: "a", event_name: "price_view" }, { session_id: "a", event_name: "price_view" },
+        { session_id: "a", event_name: "reserve_submit" }, { session_id: "a", event_name: "reserve_submit" },
+        { session_id: "b", event_name: "price_view" },
+        { session_id: "d", event_name: "price_view" }, { session_id: "e", event_name: "price_view" },
+      ],
+    );
+    expect(r.rows.map((x) => [x.price, x.viewed, x.reserved, x.rate])).toEqual([[199, 2, 1, "50%"], [99, 0, 0, "—"]]);
+    expect(r.rows[0]!.counts["reserve_submit"]).toBe(1);
+  });
+  it("arm A is $199, arm B is $99, and both arms get picked", () => {
+    expect(priceFor("A")).toBe(199);
+    expect(priceFor("B")).toBe(99);
+    expect(pickArm(() => 0.1)).toBe("A");
+    expect(pickArm(() => 0.9)).toBe("B");
+    const seen = new Set(Array.from({ length: 200 }, () => pickArm()));
+    expect(seen.size).toBe(2);
+  });
+  it("fair price uses the range middle", () => {
+    expect(fairPriceUsd("$50-$99")).toBe(74.5);
+    expect(fairPriceUsd("Not sure")).toBeNull();
+  });
+});
