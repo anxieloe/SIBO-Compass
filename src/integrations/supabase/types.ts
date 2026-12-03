@@ -22,6 +22,7 @@ export type Database = {
           id: string
           session_id: string | null
         }
+        ComputedFields: never
         Insert: {
           consent: boolean
           created_at?: string
@@ -47,6 +48,7 @@ export type Database = {
           price_arm: string | null
           session_id: string | null
         }
+        ComputedFields: never
         Insert: {
           channel?: string | null
           created_at?: string
@@ -71,6 +73,7 @@ export type Database = {
           note: string | null
           session_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           note?: string | null
@@ -97,6 +100,7 @@ export type Database = {
           telehealth: boolean
           website: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           email?: string | null
@@ -134,6 +138,7 @@ export type Database = {
           id: string
           session_id: string | null
         }
+        ComputedFields: never
         Insert: {
           call_email?: string | null
           call_opt_in?: boolean | null
@@ -168,6 +173,7 @@ export type Database = {
           symptoms: string[]
           tried: string[]
         }
+        ComputedFields: never
         Insert: {
           alarm_triggered?: boolean
           channel?: string | null
@@ -206,6 +212,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           role: Database["public"]["Enums"]["app_role"]
